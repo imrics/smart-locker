@@ -109,7 +109,7 @@ void updateMotor(uint32_t now) {
   }
   if (sample_elapsed < 20) return;
   last_poll = now;
-
+  
   analogRead(current_pin);
   int current = analogRead(current_pin);
 

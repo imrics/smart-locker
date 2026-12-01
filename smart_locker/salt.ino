@@ -36,9 +36,9 @@ void salt_collectSaltSeed() {
   for(uint8_t i = 0; i < 32; i++) {
     seed = seed << 1;
     mod = i % NUM_FLOATING_PINS;
-    if(mod == 0) { seed ^= analogRead(A2) & 0x1; }
-    else if(mod == 1) { seed ^= analogRead(A3) & 0x1; }
-    else if(mod == 2) { seed ^= analogRead(A4) & 0x1; }
+    if(mod == 0) { seed ^= analogRead(A3) & 0x1; }
+    else if(mod == 1) { seed ^= analogRead(A4) & 0x1; }
+    else if(mod == 2) { seed ^= analogRead(A5) & 0x1; }
   }
 
   seed ^= (uint32_t)(millis());
