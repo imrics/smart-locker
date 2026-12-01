@@ -51,6 +51,7 @@ void initIndicators() {
 void turnOffIndicators(Buzzer* buzzer) {
   toggleLEDs(LED_OFF); //Turn off all LEDs
   playBuzzer(buzzer, SOUND_OFF); //Turn off the buzzer timer
+  digitlWrite(LOW_BATTERY_LED, LOW); //Turn of the Low Battery LED
 }
 
 
