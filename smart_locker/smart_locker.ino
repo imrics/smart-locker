@@ -29,7 +29,24 @@ uint32_t last_poll = 0;
 byte spike_count = 0;
 uint32_t last_activity = 0;
 
-ISR(WDT_vect) {} // The watchdog only wakes the CPU; it does not reset it.
+ISR(PCINT1_vect) {
+  //Oneshot interrupt
+  PCMSK1 &= ~_BV(PCINT8); //Disable enable pin 23 (A0)
+}
+
+void interruptSetup() {
+    /* Disable watchdog timer */
+  MCUSR &= ~_BV(WDRF); //Clear WDFR before disabling the watchdog
+  WDTCSR = _BV(WDCE) | _BV(WDE); //Configure watchdog enable (4 clock sequence)
+  WDTCSR = 0; //Disable watchdog
+  
+  /* Partially arming the sleep state interrupt */
+  noInterrupts();
+  PCMSK1 = 0; //Disable all pins in pin change interrupt 1 (PCINT 14:8)
+  PCIFR = _BV(PCIF1); //Clear pending interrupts from pin change interrupt 1 
+  PCICR |= _BV(PCIE1); //Enable pin change interrupt 1 (PCINT 14:8)
+  interrupts();
+}
 
 bool isIdle(uint32_t now) {
   return (state == LOCKED || state == UNLOCKED) && key_state == READY &&
@@ -42,38 +59,59 @@ bool shouldSleep(uint32_t now) {
 }
 
 void powerDown() {
-  ADCSRA &= ~_BV(ADEN);
+  /* Prepare registers for shutdown (enable certain interrrupts) */
+  ADCSRA &= ~_BV(ADEN); //Disables the ADC (has to be disable before shutdown)
+  PRR |= _BV(PRADC); //Turn off the ADC 
+  
+  /* Shutdown */
   noInterrupts();
-  __asm__ __volatile__("wdr" ::: "memory");
-  MCUSR &= ~_BV(WDRF);
-  WDTCSR = _BV(WDCE) | _BV(WDE);
-  WDTCSR = _BV(WDIF) | _BV(WDIE) | _BV(WDP0); // Approximately 32 ms.
-  SMCR = _BV(SM1) | _BV(SE);
-  // Keep interrupt enable and sleep adjacent so a wakeup cannot be missed.
-  __asm__ __volatile__("sei\n\tsleep\n\tcli" ::: "memory");
-  SMCR = 0;
-  WDTCSR = _BV(WDCE) | _BV(WDE);
-  WDTCSR = 0;
-  ADCSRA |= _BV(ADEN);
-  interrupts();
+  PCIFR = _BV(PCIF1); //Clear pending interrupt from pin change interrupt 1
+  PCMSK1 |= _BV(PCINT8); //Enable pin 23 (A0) as pin change interrupt
+
+  SMCR = _BV(SM1) | _BV(SE); //enable sleep mode -> power down
+
+  MCUCR |= _BV(BODSE) | _BV(BODS); //Enable the change to the brown-out decector
+  MCUCR &= _BV(BODSE) | _BV(BODS) & ~_BV(BODSE); //Disable the BOD
+  interrupts(); //Sets the interrupt bit (I) in SREG (marco for SEI()).
+  asm volatile("sleep"); //Shut down 
+  
+  /* Wake up set up */
+  SMCR = 0; //Disable sleep mode
+
+  //For this project, the pin change interrupts are disabled in the
+  //ISR(PCINT1_vect), acting as a sort of one-shot interrupt to get
+  //around the button bouncing, which is software controlled. Hence, 
+  //the interrupt flag clear before enabling the pin change interrupt 1.
+
+  PRR &= ~_BV(PRADC); //Turn on ADC
+  ADCSRA |= _BV(ADEN); //Enable ADC
 }
 
-char voltageToKey(float voltage) {
-  if (voltage > 3.8500 || voltage < 2.1500) {
-    return '\0';
-  }
-  else if (voltage >= 3.6397) return '1';
-  else if (voltage >= 3.4314) return '4';
-  else if (voltage >= 3.2456) return '7';
-  else if (voltage >= 3.0790) return '*';
-  else if (voltage >= 2.9286) return '2';
-  else if (voltage >= 2.7922) return '5';
-  else if (voltage >= 2.6680) return '8';
-  else if (voltage >= 2.5544) return '0';
-  else if (voltage >= 2.4500) return '3';
-  else if (voltage >= 2.3539) return '6';
-  else if (voltage >= 2.2650) return '9';
-  else return '#';
+char keyToChar(uint16_t ADC_val) {
+  //Because the values that could come from ADC are variable because of external
+  //conditions (EX. resistor tolarance),
+  //it best to use a series of if else statements
+
+  //Tolerance range from +-10, to simplify the code, the value are arrange
+  //in descending order. So now the tolerance only subtracts 10.
+
+  uint16_t tol = 10; //Tolerance
+  
+  //If the button is not pressed then it likely in these ranges
+  if ( (ADC_val <= 450) || (ADC_val >= 900) ) { return '\0'; } //early skip
+  else if ( ADC_val >= (823 - tol) ) { return '1'; }  // 1
+  else if ( ADC_val >= (784 - tol) ) { return '4'; }  // 4
+  else if ( ADC_val >= (749 - tol) ) { return '7'; }  // 7
+  else if ( ADC_val >= (717 - tol) ) { return '*'; }  // *
+  else if ( ADC_val >= (688 - tol) ) { return '2'; }  // 2
+  else if ( ADC_val >= (661 - tol) ) { return '5'; }  // 5
+  else if ( ADC_val >= (636 - tol) ) { return '8'; }  // 8
+  else if ( ADC_val >= (612 - tol) ) { return '0'; }  // 0
+  else if ( ADC_val >= (591 - tol) ) { return '3'; }  // 3
+  else if ( ADC_val >= (571 - tol) ) { return '6'; }  // 6
+  else if ( ADC_val >= (552 - tol) ) { return '9'; }  // 9
+  else if ( ADC_val >= (534 - tol) ) { return '#'; }  // #
+  else { return '\0'; } // In case value was indeterimant
 }
 
 bool motorMoving() {
@@ -109,7 +147,7 @@ void updateMotor(uint32_t now) {
   }
   if (sample_elapsed < 20) return;
   last_poll = now;
-
+  
   analogRead(current_pin);
   int current = analogRead(current_pin);
 
@@ -190,7 +228,7 @@ void updateKeypad(uint32_t now) {
   }
   last_poll = now;
   analogRead(adc_pin); // Discard after switching from A1.
-  char key = voltageToKey(analogRead(adc_pin) * (5.0 / 1023.0));
+  char key = keyToChar(analogRead(adc_pin));
   if (key != '\0') {
     if (shouldSleep(now)) {
       Serial.println(F("Awake"));
@@ -231,6 +269,7 @@ void updateKeypad(uint32_t now) {
 void setup() {
   // put your setup code here, to run once:
   Serial.begin(9600); 
+  interruptSetup();
 
   // read saved digits from EEPROM
   /* NOTE: THIS WORKS UNDER THE ASSUMPTION THAT PASSWORD IS ALREADY THERE OR ALL EEPROM CELL ARE CLEAR (0 = '\0') */

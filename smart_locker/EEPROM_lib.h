@@ -101,7 +101,7 @@
 #define EEPROM_SIZE 1023  //The ATMEGA328P uses 10 bits addressing, thus 1024 unique addresses (0 - 1023)
 
 enum {EECR_WRITE, EECR_ERASE, EECR_WRITE_AND_ERASE}; //EECR control mode
-enum {EEPROM_SUCCESSFUL, EEPROM_INVALID_ADDRESS, EEPROM_FAILED_TO_WRITE}; //Return Error codes
+enum {EEPROM_SUCCESSFUL, EEPROM_INVALID_ADDRESS, EEPROM_FAILED_TO_WRITE, EEPROM_NULL_POINTER}; //Return Error codes
 
 //Registers are memory mapped to these locations on the ATMEGA328P
 /* Later found out these were already defined, same definition however */

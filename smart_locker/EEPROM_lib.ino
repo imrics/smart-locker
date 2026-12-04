@@ -2,9 +2,8 @@
 
 uint8_t EEPROM_read(uint8_t *data, uint16_t EEPROM_adr) {
   //Check if the memory address is valid
-  if (EEPROM_adr > EEPROM_SIZE) {
-    return EEPROM_INVALID_ADDRESS;
-  }
+  if (EEPROM_adr > EEPROM_SIZE) { return EEPROM_INVALID_ADDRESS; }
+  if (data == NULL) { return EEPROM_NULL_POINTER; }
 
   //Wait for completion of the previous write command, if the device is writing
   while (EECR & EEPE_BIT_MASK);
@@ -24,9 +23,8 @@ uint8_t EEPROM_retrieve(uint8_t *data, uint16_t size, uint16_t EEPROM_adr) {
   uint8_t status = EEPROM_SUCCESSFUL;
 
   //Check for attempt out of bounds memory access
-  if ( EEPROM_adr + (size - 1) > EEPROM_SIZE ) {
-    return EEPROM_INVALID_ADDRESS;
-  }
+  if ( EEPROM_adr + (size - 1) > EEPROM_SIZE ) { return EEPROM_INVALID_ADDRESS; }
+  if (data == NULL) { return EEPROM_NULL_POINTER; }
 
   //Itterate through each EEPROM Register
   for(uint16_t i = 0; i < size; i++) {
@@ -95,9 +93,8 @@ uint8_t EEPROM_update_array(uint8_t *data, uint16_t size, uint16_t EEPROM_adr) {
   uint8_t status = EEPROM_SUCCESSFUL;
 
   //Check for attemps to access out of bounds memory
-  if ( EEPROM_adr + (size - 1) > EEPROM_SIZE ) {
-    return EEPROM_INVALID_ADDRESS;
-  }
+  if ( EEPROM_adr + (size - 1) > EEPROM_SIZE ) { return EEPROM_INVALID_ADDRESS; }
+  if (data == NULL) { return EEPROM_NULL_POINTER; }
 
   for(uint16_t i = 0; i < size; i++) {
     status = EEPROM_update(data[i], EEPROM_adr + i);
